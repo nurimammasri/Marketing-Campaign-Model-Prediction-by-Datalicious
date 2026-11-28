@@ -42,8 +42,121 @@
 
 - [Response Prediction Classification Marketing Campaign.ipynb](https://colab.research.google.com/github/nurimammasri/Marketing-Campaign-Model-Prediction-by-Datalicious/blob/main/Response%20Prediction%20Classification%20Marketing%20Campaign.ipynb)
 
+## **📊 Interactive Dashboard 📊**
+
+The notebooks end at a trained model. This dashboard is the part that makes it usable: it loads
+the artefacts produced by `scripts/train.py` and lets anyone score a customer, pick a decision
+threshold and read what that threshold is worth in campaign money.
+
+```bash
+pip install -r requirements.txt
+python scripts/train.py        # builds models/ and reports/ (~2 minutes)
+streamlit run app/Home.py
+```
+
+<img src="https://raw.githubusercontent.com/nurimammasri/Marketing-Campaign-Model-Prediction-by-Datalicious/main/assets/dashboard-home.png">
+
+| Page | What it answers |
+|---|---|
+| 🏠 **Overview** | What blanket contact costs, what targeting is worth, and how the model scores |
+| 🔎 **EDA** | Which customer traits separate responders from everyone else, with live filters |
+| 🧩 **Segmentation** | How the base splits by RFM behaviour, and which segments actually respond |
+| 🎯 **Prediction** | Score one customer from a form, or upload a CSV and score it in bulk |
+| 💰 **Simulation** | Move the threshold, watch the confusion matrix and the net profit move with it |
+| 🔬 **Explainability** | SHAP: which features drive the model globally, and for a single customer |
+
+<img src="https://raw.githubusercontent.com/nurimammasri/Marketing-Campaign-Model-Prediction-by-Datalicious/main/assets/dashboard-simulation.png">
+
+<img src="https://raw.githubusercontent.com/nurimammasri/Marketing-Campaign-Model-Prediction-by-Datalicious/main/assets/dashboard-segmentation.png">
+
+<img src="https://raw.githubusercontent.com/nurimammasri/Marketing-Campaign-Model-Prediction-by-Datalicious/main/assets/dashboard-explainability.png">
+
+### **📌 Why a threshold page at all**
+
+The dataset carries its own unit economics in two constant columns: `Z_CostContact = 3` and
+`Z_Revenue = 11`. With a 14.91% response rate, contacting all 560 held-out customers **loses $767**.
+The same model at the default 0.50 cutoff turns that into **+$342**, and the profit-optimal cutoff
+of **0.42** reaches **+$372** — a swing of **$1,109** on a test split of 560 people, from nothing but
+deciding who *not* to contact.
+
+That is also why precision is the metric to optimise rather than accuracy or recall: at $3 per
+contact and $11 per response, a contact needs roughly a **27% chance of converting** just to break
+even, so every false positive is a direct loss while a false negative only forgoes upside.
+
+## **🗂 Project Structure 🗂**
+
+```
+src/config.py          paths, the 17 model features in order, encoding maps, Z_COST / Z_REVENUE
+src/data.py            load_raw() · clean() · split() · trim_outliers()
+src/features.py        add_engineered_features() — ONE source of truth, used by training AND the app
+src/preprocess.py      Preprocessor: IterativeImputer + Yeo-Johnson, fit on train, saved to disk
+src/modeling.py        train the candidates, evaluate, pick by precision with a recall floor
+src/segmentation.py    RFM scoring + K-Means
+src/explain.py         SHAP TreeExplainer
+scripts/train.py       CLI that runs all of it and writes models/ and reports/
+
+app/Home.py            dashboard entry point
+app/components.py      theme, cached loaders, shared Plotly layout
+app/pages/             EDA · Segmentation · Prediction · Simulation · Explainability
+
+models/                preprocessor.joblib · model_rf.joblib · metadata.json · shap_test.npz
+reports/               metrics.json · model_comparison.csv · threshold_curve.csv · figures/
+```
+
+The design constraint worth naming: `src/features.py` is imported by **both** the training script
+and the dashboard. The prediction form takes raw customer attributes and runs them through exactly
+the same engineering, encoding and transform chain that produced the training matrix, so the form
+can never drift away from the model.
+
+## **🏆 Model Performance 🏆**
+
+Every candidate is trained on the same SMOTE-resampled training split and scored on the same
+untouched 25% test split. The large train/test gap on the tree ensembles is expected — they fit
+the oversampled training data almost perfectly.
+
+| Model | Precision (test) | Recall (test) | F1 (test) | Accuracy | ROC AUC |
+|---|---|---|---|---|---|
+| **Random Forest** ✅ | **0.789** | 0.542 | 0.643 | 0.911 | 0.905 |
+| Gradient Boosting | 0.688 | 0.530 | 0.599 | 0.895 | 0.907 |
+| XGBoost | 0.667 | 0.530 | 0.591 | 0.891 | 0.895 |
+| Random Forest (tuned) | 0.634 | 0.542 | 0.584 | 0.886 | 0.895 |
+| Logistic Regression | 0.519 | 0.675 | 0.586 | 0.859 | 0.900 |
+| Decision Tree | 0.455 | 0.482 | 0.468 | 0.838 | 0.695 |
+
+Selection rule: **highest precision among models clearing a 0.35 recall floor**. Randomised search
+over the Random Forest raised recall slightly but cost 15 points of precision, so the baseline
+Random Forest ships.
+
+## **🔁 Notes on Reproducibility 🔁**
+
+Three deliberate deviations from the original notebooks, all of them recorded in
+`models/metadata.json` and `reports/metrics.json`:
+
+1. **The model is retrained, not unpickled.** `save models/best_model.pkl` was written in 2023 with
+   an older scikit-learn; under scikit-learn 1.8 and NumPy 2.x it cannot be loaded reliably. The old
+   files are left in place untouched, and everything the dashboard uses is rebuilt by
+   `scripts/train.py` with library versions stamped into `models/metadata.json`.
+2. **Three dead dependencies replaced.** `miceforest` → scikit-learn's `IterativeImputer`,
+   `sklearn_extra.KMedoids` → `KMeans`, `squarify` → a Plotly treemap. None of the three install on
+   Python 3.13.
+3. **The train/test transform is made consistent.** In the notebook a `StandardScaler` was fitted on
+   the training split while the matching line for the test split was left commented out, so the two
+   splits did not pass through the same chain. The pipeline here fits Yeo-Johnson on train and
+   applies it unchanged to test and to app input. Because a Random Forest is scale-invariant the
+   effect is small, and the before/after is recorded as `control_no_power_transform` in
+   `reports/metrics.json` (precision 0.750 / recall 0.578 without the transform).
+
+One caveat about the data itself: `df.duplicated()` returns 0 because every row carries a unique
+`ID`, but **182 rows are identical once `ID` is ignored**. They are kept, as in the notebooks, so the
+metrics above reproduce the original analysis.
+
 ## **📍 Table of Content 📍**
 <!--ts-->
+* **Dashboard & Pipeline**
+    * [Interactive Dashboard](#-interactive-dashboard-)
+    * [Project Structure](#-project-structure-)
+    * [Model Performance](#-model-performance-)
+    * [Notes on Reproducibility](#-notes-on-reproducibility-)
 * **Business Understanding**
     * [Problem Statement](#-business-understanding-)
     * [Roles](#-roles)
