@@ -1,32 +1,15 @@
-# ---- EDA + INSIGHT ----
-pandas
-numpy
-matplotlib
-seaborn
-scipy
+# Pipeline + dashboard. Pinned so a rebuilt model matches the committed
+# artefacts: scikit-learn pickles are version-sensitive.
+# Tested on Python 3.11-3.13.
 
+numpy==2.4.6
+pandas==3.0.3
+scikit-learn==1.8.0
+imbalanced-learn==0.14.1
+xgboost==3.2.0
+shap==0.52.0
+joblib==1.5.3
 
-# ---- DATA PREP + CLASSIFICATION ----
-
-scikit-learn
-miceforest
-Jinja2
-statsmodels
-imblearn
-
-xgboost
-shap
-pydotplus
-graphviz
-
-# In Anaconda also install :
-# python-graphviz
-
-
-# ---- DATA PREP + CLUSTERING ----
-
-scikit-learn-extra
-squarify
-yellowbrick
-
-
+streamlit==1.67.0
+plotly==6.8.0
+matplotlib==3.10.9

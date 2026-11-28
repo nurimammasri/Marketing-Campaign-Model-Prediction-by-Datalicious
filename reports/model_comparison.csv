@@ -1,0 +1,7 @@
+Model,Precision (Train),Precision (Test),Recall (Train),Recall (Test),F1 (Train),F1 (Test),Accuracy (Test),ROC AUC (Test)
+Random Forest,0.997,0.789,0.993,0.542,0.995,0.643,0.911,0.905
+Gradient Boosting,0.948,0.688,0.864,0.53,0.904,0.599,0.895,0.907
+XGBoost,0.996,0.667,0.994,0.53,0.995,0.591,0.891,0.895
+Random Forest (tuned),0.996,0.634,0.99,0.542,0.993,0.584,0.886,0.895
+Logistic Regression,0.752,0.519,0.661,0.675,0.703,0.586,0.859,0.9
+Decision Tree,1.0,0.455,0.99,0.482,0.995,0.468,0.838,0.695
