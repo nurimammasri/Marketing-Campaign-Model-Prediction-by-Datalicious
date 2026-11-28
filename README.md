@@ -2,6 +2,10 @@
 
 <img src="https://raw.githubusercontent.com/nurimammasri/Marketing-Campaign-Model-Prediction-by-Datalicious/main/assets/banner.png">
 
+[![Open the live dashboard](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://marketing-campaign-datalicious.streamlit.app)
+
+**🚀 Live dashboard: [marketing-campaign-datalicious.streamlit.app](https://marketing-campaign-datalicious.streamlit.app)**
+
 **✅ Members of Datalicious ✅**
 
 1. Nur Imam Masri
@@ -48,9 +52,17 @@ The notebooks end at a trained model. This dashboard is the part that makes it u
 the artefacts produced by `scripts/train.py` and lets anyone score a customer, pick a decision
 threshold and read what that threshold is worth in campaign money.
 
+### → **[Open the live app](https://marketing-campaign-datalicious.streamlit.app)**
+
+Deployed on Streamlit Community Cloud from `main`, entry point `app/Home.py`, Python 3.13. The
+trained artefacts are committed, so the hosted app serves the same model as a local run with no
+training step on the server.
+
+To run it locally instead:
+
 ```bash
 pip install -r requirements.txt
-python scripts/train.py        # builds models/ and reports/ (~2 minutes)
+python scripts/train.py        # rebuilds models/ and reports/ (~2 minutes)
 streamlit run app/Home.py
 ```
 
