@@ -56,14 +56,29 @@ streamlit run app/Home.py
 
 <img src="https://raw.githubusercontent.com/nurimammasri/Marketing-Campaign-Model-Prediction-by-Datalicious/main/assets/dashboard-home.png">
 
-| Page | What it answers |
-|---|---|
-| 🏠 **Overview** | What blanket contact costs, what targeting is worth, and how the model scores |
-| 🔎 **EDA** | Which customer traits separate responders from everyone else, with live filters |
-| 🧩 **Segmentation** | How the base splits by RFM behaviour, and which segments actually respond |
-| 🎯 **Prediction** | Score one customer from a form, or upload a CSV and score it in bulk |
-| 💰 **Simulation** | Move the threshold, watch the confusion matrix and the net profit move with it |
-| 🔬 **Explainability** | SHAP: which features drive the model globally, and for a single customer |
+| Page | What it answers | What you can drive |
+|---|---|---|
+| 🏠 **Overview** | What blanket contact costs and what targeting is worth | Contact cost and revenue per response; every figure and the profit-optimal cutoff recompute |
+| 🔎 **EDA** | Which traits separate responders from everyone else | Sidebar filters, breakdown trait, free choice of both scatter axes, and a cross-tab of any two traits |
+| 🧩 **Segmentation** | How the base splits by RFM behaviour, and who responds | Which segments to plot, and whether colour carries RFM score, frequency or segment identity |
+| 🎯 **Prediction** | Whether a given customer is worth contacting | Decision threshold, a one-attribute what-if sweep, SHAP depth, and batch scoring with a live scatter and decile lift |
+| 💰 **Simulation** | What threshold to ship, and the profit it implies | Threshold and both economics constants, against a full threshold sweep |
+| 🔬 **Explainability** | Which features drive the model, and how | Features in the beeswarm, plus a dependence plot with its own colour-by feature |
+
+### **📌 The prediction page**
+
+<img src="https://raw.githubusercontent.com/nurimammasri/Marketing-Campaign-Model-Prediction-by-Datalicious/main/assets/dashboard-prediction.png">
+
+The result is not a single number dropped on the page. It carries the decision at
+the current cutoff, the expected value of the contact, where the score sits among
+the 560 held-out customers, and a **what-if sweep**: pick one attribute, and the
+curve re-scores that same customer across its whole range with everything else
+held exactly as submitted. It answers the question a marketer actually asks —
+*what would have to change for this person to be worth contacting?* — and the
+answer is specific to that profile rather than a global rule of thumb.
+
+The result block reads from session state rather than from the form submission,
+so moving the threshold or the sweep control never wipes it.
 
 <img src="https://raw.githubusercontent.com/nurimammasri/Marketing-Campaign-Model-Prediction-by-Datalicious/main/assets/dashboard-simulation.png">
 

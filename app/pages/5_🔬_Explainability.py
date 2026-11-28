@@ -212,6 +212,109 @@ if selected:
 # --------------------------------------------------------------------------- #
 # Single customer, carried over from the Prediction page
 # --------------------------------------------------------------------------- #
+section(
+    "How one feature's effect changes with another",
+    "A dependence plot: horizontal is the feature's own value, vertical is the "
+    "SHAP contribution it produced for that customer, and colour is a second "
+    "feature. A sloped band means the model learned a monotone effect; a band "
+    "that splits by colour means the two features interact.",
+    icon="🧪",
+)
+
+dep_row = st.columns([1, 1, 1])
+dep_feature = dep_row[0].selectbox(
+    "Feature",
+    feature_names,
+    index=feature_names.index(importance["feature"].iloc[0]),
+    key="dep_feature",
+)
+dep_colour = dep_row[1].selectbox(
+    "Colour by", ["(none)"] + [f for f in feature_names if f != dep_feature],
+    index=0, key="dep_colour",
+)
+dep_trend = dep_row[2].checkbox("Mark the zero line", value=True, key="dep_zero")
+
+dep_index = feature_names.index(dep_feature)
+dep_x = payload["features"][:, dep_index]
+dep_y = payload["values"][:, dep_index]
+
+marker = {
+    "size": 7,
+    "line": {"width": 1, "color": "#ffffff"},
+    "opacity": 0.85,
+}
+if dep_colour == "(none)":
+    marker["color"] = PRIMARY
+    dep_custom = None
+else:
+    colour_index = feature_names.index(dep_colour)
+    marker["color"] = payload["features"][:, colour_index]
+    marker["colorscale"] = [
+        [i / (len(SEQUENTIAL) - 1), c] for i, c in enumerate(SEQUENTIAL)
+    ]
+    marker["colorbar"] = {
+        "title": {"text": dep_colour, "font": {"size": 11, "color": INK_MUTED}},
+        "tickfont": {"size": 11, "color": INK_MUTED},
+        "outlinewidth": 0,
+        "thickness": 14,
+    }
+    dep_custom = payload["features"][:, colour_index]
+
+dep = go.Figure()
+dep.add_trace(
+    go.Scattergl(
+        x=dep_x,
+        y=dep_y,
+        mode="markers",
+        marker=marker,
+        customdata=dep_custom,
+        hovertemplate=(
+            f"{dep_feature}: %{{x:.3f}}"
+            "<br>SHAP: %{y:+.4f}"
+            + ("" if dep_custom is None else f"<br>{dep_colour}: %{{customdata:.3f}}")
+            + "<extra></extra>"
+        ),
+        showlegend=False,
+    )
+)
+if dep_trend:
+    dep.add_hline(y=0, line_color="#c2c2c2", line_width=1.5)
+dep.update_layout(
+    **plotly_layout(
+        title={
+            "text": f"SHAP contribution of {dep_feature}",
+            "font": {"size": 15},
+            "x": 0,
+        },
+        height=330,
+        xaxis={
+            "title": {
+                "text": f"{dep_feature} (transformed scale)",
+                "font": {"size": 12, "color": INK_MUTED},
+            },
+            "gridcolor": GRID,
+            "linecolor": "#c2c2c2",
+            "tickfont": {"color": INK_MUTED, "size": 12},
+        },
+        yaxis={
+            "title": {
+                "text": "SHAP value",
+                "font": {"size": 12, "color": INK_MUTED},
+            },
+            "gridcolor": GRID,
+            "linecolor": "#c2c2c2",
+            "zerolinecolor": "#c2c2c2",
+            "tickfont": {"color": INK_MUTED, "size": 12},
+        },
+    )
+)
+st.plotly_chart(dep, width="stretch")
+st.caption(
+    "Features sit on the transformed scale the model sees, so read the shape of "
+    "the relationship rather than the raw numbers on the horizontal axis."
+)
+
+
 section("A single prediction, broken down", icon="💧")
 
 last = st.session_state.get("last_prediction")

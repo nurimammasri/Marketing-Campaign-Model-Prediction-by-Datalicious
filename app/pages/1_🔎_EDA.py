@@ -8,6 +8,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from components import (
+    SEQUENTIAL,
     GRID,
     INK_MUTED,
     PRIMARY,
@@ -257,12 +258,37 @@ st.caption(
 # --------------------------------------------------------------------------- #
 # Income x spending scatter
 # --------------------------------------------------------------------------- #
-section("Income against spending", icon="💸")
-st.caption(
-    "Each dot is one customer. Responders cluster in the upper-right — higher "
-    "income and higher basket — but they are not confined to it, which is what "
-    "leaves room for a model to beat a simple income cutoff."
+section(
+    "Plot any two attributes against each other",
+    "Each dot is one customer, coloured by whether they responded. Pick the axes "
+    "yourself — the point of the default pairing is that responders lean "
+    "upper-right without being confined to it, which is the room a model has over "
+    "a simple income cutoff.",
+    icon="💸",
 )
+
+SCATTER_AXES = {
+    "Income (USD)": "Income",
+    "Total spending (USD)": "Spending",
+    "Age": "Age",
+    "Days since last purchase": "Recency",
+    "Tenure in months": "Lifetime",
+    "Total purchases": "Total_Purchases",
+    "Catalog purchases": "NumCatalogPurchases",
+    "Web visits / month": "NumWebVisitsMonth",
+    "Past campaigns accepted": "Total_Cmp",
+}
+SCATTER_AXES = {k: v for k, v in SCATTER_AXES.items() if v in view.columns}
+
+axis_row = st.columns([1, 1, 1])
+x_label = axis_row[0].selectbox("Horizontal axis", list(SCATTER_AXES), index=0)
+y_label = axis_row[1].selectbox("Vertical axis", list(SCATTER_AXES), index=1)
+add_medians = axis_row[2].checkbox(
+    "Show the median of each group",
+    value=True,
+    help="Dashed crosshairs, one pair per response group, at the median of each axis.",
+)
+x_col, y_col = SCATTER_AXES[x_label], SCATTER_AXES[y_label]
 
 fig = go.Figure()
 for label, flag in (("No Response", 0), ("Response", 1)):
@@ -270,8 +296,8 @@ for label, flag in (("No Response", 0), ("Response", 1)):
     fig.add_trace(
         go.Scattergl(
             name=label,
-            x=subset["Income"],
-            y=subset["Spending"],
+            x=subset[x_col],
+            y=subset[y_col],
             mode="markers",
             marker={
                 "size": 8,
@@ -280,23 +306,43 @@ for label, flag in (("No Response", 0), ("Response", 1)):
                 "opacity": 0.75 if flag == 0 else 0.95,
             },
             hovertemplate=(
-                f"{label}<br>Income: %{{x:$,.0f}}<br>Spending: %{{y:$,.0f}}<extra></extra>"
+                f"{label}<br>{x_label}: %{{x:,.0f}}"
+                f"<br>{y_label}: %{{y:,.0f}}<extra></extra>"
             ),
         )
     )
+    if add_medians and not subset.empty:
+        fig.add_vline(
+            x=float(subset[x_col].median()),
+            line_dash="dash",
+            line_width=1.5,
+            line_color=RESPONSE_COLORS[label],
+            opacity=0.55,
+        )
+        fig.add_hline(
+            y=float(subset[y_col].median()),
+            line_dash="dash",
+            line_width=1.5,
+            line_color=RESPONSE_COLORS[label],
+            opacity=0.55,
+        )
+
+x_axis = {
+    "title": {"text": x_label, "font": {"size": 12, "color": INK_MUTED}},
+    "gridcolor": GRID,
+    "linecolor": "#c2c2c2",
+    "tickfont": {"color": INK_MUTED, "size": 12},
+}
+if x_col == "Income":
+    x_axis["range"] = [0, min(view["Income"].quantile(0.999) * 1.05, 200_000)]
+
 fig.update_layout(
     **plotly_layout(
-        title={"text": "Income vs total spending", "font": {"size": 15}, "x": 0},
-        height=340,
-        xaxis={
-            "title": {"text": "Income (USD)", "font": {"size": 12, "color": INK_MUTED}},
-            "gridcolor": GRID,
-            "linecolor": "#c2c2c2",
-            "tickfont": {"color": INK_MUTED, "size": 12},
-            "range": [0, min(view["Income"].quantile(0.999) * 1.05, 200_000)],
-        },
+        title={"text": f"{y_label} against {x_label}", "font": {"size": 15}, "x": 0},
+        height=360,
+        xaxis=x_axis,
         yaxis={
-            "title": {"text": "Total spending (USD)", "font": {"size": 12, "color": INK_MUTED}},
+            "title": {"text": y_label, "font": {"size": 12, "color": INK_MUTED}},
             "gridcolor": GRID,
             "linecolor": "#c2c2c2",
             "tickfont": {"color": INK_MUTED, "size": 12},
@@ -304,6 +350,121 @@ fig.update_layout(
     )
 )
 st.plotly_chart(fig, width="stretch")
+
+if view[cfg.TARGET].nunique() > 1:
+    yes = view[view[cfg.TARGET] == 1]
+    no = view[view[cfg.TARGET] == 0]
+    st.caption(
+        f"Median {x_label.lower()}: **{yes[x_col].median():,.0f}** for responders "
+        f"against **{no[x_col].median():,.0f}** for everyone else. "
+        f"Median {y_label.lower()}: **{yes[y_col].median():,.0f}** against "
+        f"**{no[y_col].median():,.0f}**. Drag to zoom, double-click to reset."
+    )
+
+
+# --------------------------------------------------------------------------- #
+# Cross-tab: response rate where two traits meet
+# --------------------------------------------------------------------------- #
+section(
+    "Response rate where two traits meet",
+    "A single trait can hide an interaction. This crosses any two of them and "
+    "prints the response rate in each cell, with the cell size on hover.",
+    icon="🔀",
+)
+
+CROSS_TRAITS = {
+    "Education": "Education",
+    "Marital status": "Marital_Status",
+    "Age group": "Age_group",
+    "Income segment": "Income_sgmt",
+    "Has children": "Has_child",
+    "Recency band": "Recency_sgmt",
+}
+CROSS_TRAITS = {k: v for k, v in CROSS_TRAITS.items() if v in view.columns}
+
+cross_row = st.columns([1, 1, 1])
+row_label = cross_row[0].selectbox("Rows", list(CROSS_TRAITS), index=0, key="cross_rows")
+col_label = cross_row[1].selectbox(
+    "Columns", list(CROSS_TRAITS), index=min(1, len(CROSS_TRAITS) - 1), key="cross_cols"
+)
+min_cell = cross_row[2].number_input(
+    "Hide cells below N customers",
+    0,
+    200,
+    15,
+    5,
+    help="Small cells produce wild response rates; this blanks them out.",
+)
+
+row_col, col_col = CROSS_TRAITS[row_label], CROSS_TRAITS[col_label]
+if row_col == col_col:
+    st.info("Pick two different traits to cross.")
+else:
+    counts = view.pivot_table(
+        index=row_col, columns=col_col, values=cfg.TARGET, aggfunc="size"
+    )
+    rates = (
+        view.pivot_table(
+            index=row_col, columns=col_col, values=cfg.TARGET, aggfunc="mean"
+        )
+        * 100
+    )
+    masked = rates.where(counts >= min_cell)
+
+    heat = go.Figure(
+        go.Heatmap(
+            z=masked.to_numpy(),
+            x=[str(c) for c in masked.columns],
+            y=[str(i) for i in masked.index],
+            colorscale=[
+                [i / (len(SEQUENTIAL) - 1), c] for i, c in enumerate(SEQUENTIAL)
+            ],
+            text=masked.to_numpy(),
+            texttemplate="%{text:.1f}%",
+            textfont={"size": 12},
+            customdata=counts.to_numpy(),
+            hovertemplate=(
+                f"{row_label}: %{{y}}<br>{col_label}: %{{x}}"
+                "<br>Response rate: %{z:.2f}%"
+                "<br>%{customdata:,.0f} customers<extra></extra>"
+            ),
+            xgap=3,
+            ygap=3,
+            colorbar={
+                "title": {"text": "Response %", "font": {"size": 11, "color": INK_MUTED}},
+                "tickfont": {"size": 11, "color": INK_MUTED},
+                "outlinewidth": 0,
+                "thickness": 14,
+            },
+        )
+    )
+    heat.update_layout(
+        **plotly_layout(
+            title={
+                "text": f"Response rate: {row_label} x {col_label}",
+                "font": {"size": 15},
+                "x": 0,
+            },
+            height=95 + 46 * max(len(masked.index), 2),
+            xaxis={
+                "title": {"text": col_label, "font": {"size": 12, "color": INK_MUTED}},
+                "gridcolor": "rgba(0,0,0,0)",
+                "linecolor": "#c2c2c2",
+                "tickfont": {"color": INK_MUTED, "size": 12},
+            },
+            yaxis={
+                "title": {"text": row_label, "font": {"size": 12, "color": INK_MUTED}},
+                "gridcolor": "rgba(0,0,0,0)",
+                "linecolor": "#c2c2c2",
+                "tickfont": {"color": INK_MUTED, "size": 12},
+            },
+        )
+    )
+    st.plotly_chart(heat, width="stretch")
+    st.caption(
+        f"Blank cells hold fewer than {min_cell} customers. Every cell carries its "
+        "own number, so the colour only has to rank them."
+    )
 
 
 # --------------------------------------------------------------------------- #

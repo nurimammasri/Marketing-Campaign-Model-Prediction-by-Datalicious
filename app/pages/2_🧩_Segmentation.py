@@ -6,6 +6,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from components import (
+    SERIES,
     GRID,
     INK_MUTED,
     PRIMARY,
@@ -183,59 +184,158 @@ st.caption(
 # --------------------------------------------------------------------------- #
 # RFM scatter, coloured by the combined score
 # --------------------------------------------------------------------------- #
-section("The RFM space", icon="🔭")
-st.caption(
-    "Recency against spending, with dot size showing purchase frequency and "
-    "colour showing the combined RFM score (0–12). The valuable customers sit "
-    "to the left: recent, frequent and high-spending."
+section(
+    "The RFM space",
+    "One dot per customer. Filter to the segments you care about and choose what "
+    "the colour carries — the valuable customers sit to the left: recent, "
+    "frequent and high-spending.",
+    icon="🔭",
 )
 
-fig = go.Figure(
-    go.Scattergl(
-        x=rfm["Recency"],
-        y=rfm["Monetary"],
-        mode="markers",
-        marker={
-            "size": 8 + rfm["Frequency"] / rfm["Frequency"].max() * 12,
-            "color": rfm["RFM_Score"],
-            "colorscale": [[i / (len(SEQUENTIAL) - 1), c] for i, c in enumerate(SEQUENTIAL)],
-            "line": {"width": 1.5, "color": "#ffffff"},
-            "colorbar": {
-                "title": {"text": "RFM score", "font": {"size": 11, "color": INK_MUTED}},
-                "tickfont": {"size": 11, "color": INK_MUTED},
-                "outlinewidth": 0,
-                "thickness": 14,
+ordered_segments = (
+    rfm["Segment"].value_counts().index.tolist()
+)
+pick_row = st.columns([2.2, 1])
+chosen = pick_row[0].multiselect(
+    "Segments to show",
+    ordered_segments,
+    default=ordered_segments,
+    help="Deselect the crowded segments to see where the smaller ones actually sit.",
+)
+colour_by = pick_row[1].selectbox(
+    "Colour by", ["RFM score", "Frequency", "Segment"], index=0
+)
+
+scatter_source = rfm[rfm["Segment"].isin(chosen)] if chosen else rfm.iloc[0:0]
+
+if scatter_source.empty:
+    st.info("Select at least one segment.")
+else:
+    size = 8 + scatter_source["Frequency"] / rfm["Frequency"].max() * 12
+    hover = (
+        "Recency: %{x:.0f} days<br>Spending: %{y:$,.0f}"
+        "<br>Purchases: %{customdata[0]:.0f}"
+        "<br>RFM score: %{customdata[1]:.0f}"
+        "<br>Segment: %{customdata[2]}<extra></extra>"
+    )
+    fig = go.Figure()
+
+    if colour_by == "Segment":
+        # Categorical identity: a fixed hue order, never cycled. There are ten
+        # segments and six safe hues, so anything past the six largest in the
+        # current selection folds into a neutral "Other" rather than reusing a
+        # colour that already means something else.
+        by_size = [s for s in ordered_segments if s in chosen]
+        named, folded = by_size[: len(SERIES)], by_size[len(SERIES) :]
+
+        for index, name in enumerate(named):
+            part = scatter_source[scatter_source["Segment"] == name]
+            fig.add_trace(
+                go.Scattergl(
+                    name=name,
+                    x=part["Recency"],
+                    y=part["Monetary"],
+                    mode="markers",
+                    marker={
+                        "size": 8 + part["Frequency"] / rfm["Frequency"].max() * 12,
+                        "color": SERIES[index],
+                        "line": {"width": 1.5, "color": "#ffffff"},
+                        "opacity": 0.85,
+                    },
+                    customdata=part[["Frequency", "RFM_Score", "Segment"]],
+                    hovertemplate=hover,
+                )
+            )
+
+        if folded:
+            rest = scatter_source[scatter_source["Segment"].isin(folded)]
+            fig.add_trace(
+                go.Scattergl(
+                    name=f"Other ({len(folded)} segments)",
+                    x=rest["Recency"],
+                    y=rest["Monetary"],
+                    mode="markers",
+                    marker={
+                        "size": 8 + rest["Frequency"] / rfm["Frequency"].max() * 12,
+                        "color": "#b8c2cf",
+                        "line": {"width": 1.5, "color": "#ffffff"},
+                        "opacity": 0.8,
+                    },
+                    customdata=rest[["Frequency", "RFM_Score", "Segment"]],
+                    hovertemplate=hover,
+                )
+            )
+    else:
+        values = (
+            scatter_source["RFM_Score"]
+            if colour_by == "RFM score"
+            else scatter_source["Frequency"]
+        )
+        fig.add_trace(
+            go.Scattergl(
+                x=scatter_source["Recency"],
+                y=scatter_source["Monetary"],
+                mode="markers",
+                marker={
+                    "size": size,
+                    "color": values,
+                    "colorscale": [
+                        [i / (len(SEQUENTIAL) - 1), c] for i, c in enumerate(SEQUENTIAL)
+                    ],
+                    "line": {"width": 1.5, "color": "#ffffff"},
+                    "colorbar": {
+                        "title": {
+                            "text": colour_by,
+                            "font": {"size": 11, "color": INK_MUTED},
+                        },
+                        "tickfont": {"size": 11, "color": INK_MUTED},
+                        "outlinewidth": 0,
+                        "thickness": 14,
+                    },
+                    "opacity": 0.85,
+                },
+                customdata=scatter_source[["Frequency", "RFM_Score", "Segment"]],
+                hovertemplate=hover,
+                showlegend=False,
+            )
+        )
+
+    fig.update_layout(
+        **plotly_layout(
+            title={"text": "Recency vs spending", "font": {"size": 15}, "x": 0},
+            height=380,
+            xaxis={
+                "title": {
+                    "text": "Recency (days since last purchase)",
+                    "font": {"size": 12, "color": INK_MUTED},
+                },
+                "gridcolor": GRID,
+                "linecolor": "#c2c2c2",
+                "tickfont": {"color": INK_MUTED, "size": 12},
             },
-            "opacity": 0.85,
-        },
-        customdata=rfm[["Frequency", "RFM_Score", "Segment"]],
-        hovertemplate=(
-            "Recency: %{x:.0f} days<br>Spending: %{y:$,.0f}"
-            "<br>Purchases: %{customdata[0]:.0f}"
-            "<br>RFM score: %{customdata[1]:.0f}"
-            "<br>Segment: %{customdata[2]}<extra></extra>"
-        ),
+            yaxis={
+                "title": {
+                    "text": "Total spending (USD)",
+                    "font": {"size": 12, "color": INK_MUTED},
+                },
+                "gridcolor": GRID,
+                "linecolor": "#c2c2c2",
+                "tickfont": {"color": INK_MUTED, "size": 12},
+            },
+        )
     )
-)
-fig.update_layout(
-    **plotly_layout(
-        title={"text": "Recency vs spending", "font": {"size": 15}, "x": 0},
-        height=360,
-        xaxis={
-            "title": {"text": "Recency (days since last purchase)", "font": {"size": 12, "color": INK_MUTED}},
-            "gridcolor": GRID,
-            "linecolor": "#c2c2c2",
-            "tickfont": {"color": INK_MUTED, "size": 12},
-        },
-        yaxis={
-            "title": {"text": "Total spending (USD)", "font": {"size": 12, "color": INK_MUTED}},
-            "gridcolor": GRID,
-            "linecolor": "#c2c2c2",
-            "tickfont": {"color": INK_MUTED, "size": 12},
-        },
+    st.plotly_chart(fig, width="stretch")
+    note = ""
+    if colour_by == "Segment" and len(chosen) > len(SERIES):
+        note = (
+            f" Only the {len(SERIES)} largest get their own colour; the rest "
+            "share a neutral grey, since reusing a hue would make it mean two "
+            "different segments at once. Hover still names every dot."
+        )
+    st.caption(
+        f"Showing **{len(scatter_source):,}** of {len(rfm):,} customers across "
+        f"{len(chosen)} segment(s). Dot size is purchase frequency throughout.{note}"
     )
-)
-st.plotly_chart(fig, width="stretch")
 
 
 # --------------------------------------------------------------------------- #

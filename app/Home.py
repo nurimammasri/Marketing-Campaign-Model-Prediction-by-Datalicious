@@ -21,7 +21,10 @@ from components import (
     plotly_layout,
     sidebar_about,
     style_bars,
+    load_test_predictions,
 )
+from src import config as cfg
+from src import modeling
 
 configure_page("Overview", "📈")
 sidebar_about()
@@ -52,23 +55,51 @@ st.markdown(
 
 # --------------------------------------------------------------------------- #
 # The headline: targeting versus contacting everyone
+#
+# Computed live from the held-out predictions rather than read out of
+# metrics.json, so the two economics controls below actually move the chart.
 # --------------------------------------------------------------------------- #
-blanket = metrics.get("profit_contact_everyone")
-targeted = metrics.get("profit_at_default_threshold")
-optimal = metrics.get("profit_at_optimal_threshold")
+section(
+    "What the targeting is worth",
+    "Measured on the 560 held-out customers the model never saw during "
+    "training. Change the economics and every number below follows.",
+    icon="💰",
+)
 
-if blanket is not None and targeted is not None:
-    section("What the targeting is worth", icon="💰")
-    st.caption(
-        "Measured on the 560 held-out customers the model never saw during training."
+predictions = load_test_predictions()
+if predictions.empty:
+    st.warning("Run `python scripts/train.py` to populate the held-out predictions.")
+else:
+    y_true = predictions["y_true"].to_numpy()
+    y_proba = predictions["y_proba"].to_numpy()
+
+    knobs = st.columns([1, 1, 2])
+    cost = knobs[0].number_input(
+        "Cost per contact (USD)", 0.5, 50.0, float(cfg.Z_COST_CONTACT), 0.5,
+        help="The dataset ships this as the constant column Z_CostContact.",
     )
+    revenue = knobs[1].number_input(
+        "Revenue per response (USD)", 1.0, 500.0, float(cfg.Z_REVENUE), 1.0,
+        help="The dataset ships this as the constant column Z_Revenue.",
+    )
+
+    curve = modeling.threshold_curve(y_true, y_proba, cost=cost, revenue=revenue)
+    best = curve.loc[curve["profit"].idxmax()]
+    at_default = curve.iloc[(curve["threshold"] - 0.50).abs().argmin()]
+    blanket = modeling.campaign_economics(
+        tp=int(y_true.sum()), fp=int((1 - y_true).sum()), cost=cost, revenue=revenue
+    )["profit"]
+    targeted = float(at_default["profit"])
+    optimal = float(best["profit"])
+
     left, middle, right = st.columns(3)
     left.metric(
         "Contact everyone",
         money(blanket),
-        delta="loses money",
-        delta_color="inverse",
-        help="All 560 customers contacted: 83 respond, 477 do not.",
+        delta="loses money" if blanket < 0 else "pays off",
+        delta_color="inverse" if blanket < 0 else "normal",
+        help=f"All {len(y_true)} customers contacted: "
+        f"{int(y_true.sum())} respond, {int((1 - y_true).sum())} do not.",
     )
     middle.metric(
         "Model targeting",
@@ -78,22 +109,19 @@ if blanket is not None and targeted is not None:
     )
     right.metric(
         "Best threshold",
-        money(optimal) if optimal is not None else "—",
-        delta=f"at cutoff {metrics.get('profit_optimal_threshold', 0):.2f}",
+        money(optimal),
+        delta=f"at cutoff {best['threshold']:.2f}",
         help="The profit-maximising cutoff found by sweeping every threshold.",
     )
 
-    fig = go.Figure()
-    labels = ["Contact everyone", "Model @ 0.50", f"Model @ {metrics.get('profit_optimal_threshold', 0):.2f}"]
+    labels = ["Contact everyone", "Model @ 0.50", f"Model @ {best['threshold']:.2f}"]
     values = [blanket, targeted, optimal]
-    colors = [
-        STATUS["critical"] if v < 0 else PRIMARY for v in values
-    ]
+    fig = go.Figure()
     fig.add_trace(
         go.Bar(
             x=labels,
             y=values,
-            marker_color=colors,
+            marker_color=[STATUS["critical"] if v < 0 else PRIMARY for v in values],
             text=[money(v) for v in values],
             textposition="outside",
             textfont={"size": 13},
@@ -120,6 +148,14 @@ if blanket is not None and targeted is not None:
     )
     style_bars(fig)
     st.plotly_chart(fig, width="stretch")
+
+    breakeven = cost / revenue
+    st.caption(
+        f"At ${cost:,.0f} per contact and ${revenue:,.0f} per response a customer "
+        f"needs roughly a **{breakeven:.0%}** chance of converting to be worth "
+        f"contacting. Raise the cost and the profit-optimal cutoff climbs with it — "
+        f"it sits at **{best['threshold']:.2f}** right now."
+    )
 
 
 # --------------------------------------------------------------------------- #

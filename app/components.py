@@ -170,7 +170,7 @@ hr { margin: .85rem 0 !important; }
   background: linear-gradient(135deg, #e8f1fd, #d6e7fb);
   box-shadow: inset 0 0 0 1px rgba(37,125,224,.14);
 }
-.section p { color: var(--ink-muted); font-size: .82rem; margin: 0; padding-left: 2rem; }
+.section p { color: var(--ink-muted); font-size: .82rem; margin: 0 0 .15rem; }
 
 /* ---------------- metric cards ---------------- */
 [data-testid="stMetric"] {
@@ -204,7 +204,40 @@ hr { margin: .85rem 0 !important; }
   border-radius: 12px;
   padding: .45rem .6rem .2rem;
   box-shadow: 0 1px 2px rgba(15,45,82,.05), 0 6px 16px -12px rgba(15,45,82,.3);
+  transition: box-shadow .16s ease;
 }
+[data-testid="stPlotlyChart"]:hover {
+  box-shadow: 0 2px 4px rgba(15,45,82,.06), 0 16px 30px -16px rgba(15,45,82,.36);
+}
+
+/* ---------------- verdict card (single prediction) ---------------- */
+.verdict {
+  border-radius: 14px; padding: .85rem 1.05rem .9rem; color: #fff;
+  box-shadow: 0 12px 26px -18px rgba(15,45,82,.8);
+  position: relative; overflow: hidden;
+}
+.verdict.go   { background: linear-gradient(120deg, #0b6b18, #12a02a 60%, #22bb3c); }
+.verdict.stop { background: linear-gradient(120deg, #2b3a4e, #4a5a70 60%, #67798f); }
+.verdict .lab {
+  font-size: .62rem; font-weight: 700; letter-spacing: .16em;
+  text-transform: uppercase; opacity: .78;
+}
+.verdict .big { font-size: 1.9rem; font-weight: 800; line-height: 1.1; margin: .1rem 0 .15rem; }
+.verdict .sub { font-size: .8rem; opacity: .9; margin: 0; }
+/* the global paragraph ink would otherwise win over the inherited white */
+.verdict p, .verdict div, .verdict b { color: #fff; }
+.verdict .row { display: flex; gap: 1.1rem; margin-top: .55rem; flex-wrap: wrap; }
+.verdict .row div { font-size: .75rem; opacity: .95; }
+.verdict .row b { display: block; font-size: .98rem; font-weight: 700; }
+
+/* ---------------- readout chips ---------------- */
+.chips { display: flex; flex-wrap: wrap; gap: .35rem; margin: .1rem 0 .4rem; }
+.chips .chip {
+  font-size: .72rem; font-weight: 600; padding: .22rem .55rem; border-radius: 7px;
+  background: #eef4fc; color: var(--brand-dark); border: 1px solid rgba(37,125,224,.16);
+}
+.chips .chip.warn { background: #fff3e4; color: #8a4b12; border-color: rgba(244,114,48,.22); }
+.chips .chip.good { background: #e8f8ea; color: #0b6b18; border-color: rgba(10,172,35,.22); }
 
 /* ---------------- tables, tabs, expanders ---------------- */
 [data-testid="stDataFrame"], [data-testid="stDataFrameResizable"] {
